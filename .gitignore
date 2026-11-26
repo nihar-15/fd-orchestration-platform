@@ -1,0 +1,22 @@
+
+# Gradle
+.gradle/
+**/build/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+
+# VS Code
+.vscode/
+
+# Java
+*.class
+
+# Environment and secrets
+.env
+.env.*
+
+# Operating system
+.DS_Store
+Thumbs.db
