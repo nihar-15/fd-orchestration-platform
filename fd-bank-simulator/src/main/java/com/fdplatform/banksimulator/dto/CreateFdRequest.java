@@ -1,5 +1,6 @@
 package com.fdplatform.banksimulator.dto;
 
+
 import java.math.BigDecimal;
 
 public class CreateFdRequest {
