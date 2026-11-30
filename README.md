@@ -187,28 +187,6 @@ down", a failed write, a stale replica — the service starts lying to customers
 money. You then need distributed transactions, or an outbox, or reconciliation, to repair
 a problem you created by keeping a second copy of the truth.
 
-Instead:
-
-> **The bank is the single source of truth. The service's only job is to ask it the right
-> question, and the deterministic transaction reference is what makes the right question
-> askable.**
-
-What this buys:
-
-- **Horizontal scale for free.** Any instance can serve any retry. No sticky sessions, no
-  shared cache, no leader.
-- **Crash safety.** An instance can die mid-request and lose nothing, because it was
-  holding nothing. The next request reconstructs everything it needs from the headers.
-- **No reconciliation job.** There is no second ledger to drift.
-- **Trivial deploys.** Rolling restarts cannot strand in-flight idempotency state.
-
-What it costs — stated honestly in [§14](#14-assumptions-and-limitations):
-
-- Every request costs one extra HTTP round trip (the status read).
-- The service cannot detect that a retry carried a *different* payload, because it never
-  stored the first one.
-- Idempotency lives exactly as long as the bank keeps the record.
-
 ---
 
 ## 4. Transaction reference generation
