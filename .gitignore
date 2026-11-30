@@ -20,3 +20,5 @@
 # Operating system
 .DS_Store
 Thumbs.db
+# Local run artefacts
+.run/

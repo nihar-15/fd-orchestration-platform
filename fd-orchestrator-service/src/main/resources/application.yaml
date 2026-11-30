@@ -1,0 +1,97 @@
+spring:
+  application:
+    name: fd-orchestrator-service
+  mvc:
+    problemdetails:
+      # Off: this service returns its own uniform ErrorResponse shape instead of
+      # RFC 7807 bodies, so every failure looks identical to a caller.
+      enabled: false
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    # Never leak framework messages, stack traces or binding details.
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+    include-exception: false
+
+# ----------------------------------------------------------------------------
+# Bank integration. Every value is overridable per environment; the defaults
+# below are what the service uses when nothing is set.
+# ----------------------------------------------------------------------------
+fdplatform:
+  bank:
+    base-url: ${BANK_BASE_URL:http://localhost:8081}
+    # How long to wait for a TCP connection to the bank.
+    connect-timeout: ${BANK_CONNECT_TIMEOUT:1s}
+    # How long to wait for the bank's response. Required default: 2 seconds.
+    read-timeout: ${BANK_READ_TIMEOUT:2s}
+    # Extra attempts for a STATUS READ only. Creates are never retried.
+    status-read-max-retries: ${BANK_STATUS_READ_MAX_RETRIES:1}
+    status-read-retry-backoff: ${BANK_STATUS_READ_RETRY_BACKOFF:100ms}
+    max-connections-total: ${BANK_MAX_CONNECTIONS_TOTAL:100}
+    max-connections-per-route: ${BANK_MAX_CONNECTIONS_PER_ROUTE:50}
+
+# ----------------------------------------------------------------------------
+# Circuit breaker.
+#
+# A count based window of 5 with a 100% failure threshold is how "five
+# CONSECUTIVE failures" is expressed in Resilience4j: a single success inside
+# the window drops the rate to 80% and keeps the breaker closed. Only technical
+# failures are recorded - business rejections and unknown references are
+# ignored, so a customer typing the wrong amount can never trip the breaker.
+# ----------------------------------------------------------------------------
+resilience4j:
+  circuitbreaker:
+    instances:
+      bankClient:
+        register-health-indicator: true
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 5
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 100
+        wait-duration-in-open-state: 30s
+        permitted-number-of-calls-in-half-open-state: 1
+        automatic-transition-from-open-to-half-open-enabled: false
+        record-exceptions:
+          - com.fdplatform.orchestrator.bank.exception.BankTechnicalException
+          - com.fdplatform.orchestrator.service.exception.DepositPendingException
+        ignore-exceptions:
+          - com.fdplatform.orchestrator.bank.exception.BankDuplicateTransactionException
+          - com.fdplatform.orchestrator.service.exception.DepositNotFoundException
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  pattern:
+    # correlationId makes one deposit followable across log lines without
+    # anybody having to log account numbers to achieve it.
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %5p [${spring.application.name:-}] [%X{correlationId:-}] %-40.40logger{39} : %m%n"
+  level:
+    root: INFO
+    com.fdplatform.orchestrator: INFO
+    # Turning these up would print full request/response bodies, including raw
+    # account numbers. Keep them off outside a controlled debugging session.
+    org.springframework.web.client: WARN
+    org.apache.hc.client5: WARN
